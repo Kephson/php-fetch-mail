@@ -10,8 +10,8 @@ database:
     type: mariadb
     version: "10.3"
 hooks:
-  post-start:
-    - exec: git config --global --add safe.directory /var/www/html
+    post-start:
+        - exec: git config --global --add safe.directory /var/www/html
 webimage_extra_packages: [php7.4-imap]
 use_dns_when_possible: true
 composer_version: "2"
