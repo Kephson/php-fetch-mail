@@ -20,7 +20,7 @@ final class FileSystem
      */
     public static function sanitizeFileName(?string $name, string $fallback = 'attachment'): string
     {
-        $name = (string)$name;
+        $name = (string) $name;
         // drop any path component, both separators (mail may come from Windows clients)
         // (no basename(): it is locale dependent and may strip leading multibyte characters)
         $name = str_replace('\\', '/', $name);
@@ -29,7 +29,7 @@ final class FileSystem
             $name = substr($name, $slash + 1);
         }
         // remove control chars and characters reserved on Windows/Unix
-        $name = (string)preg_replace('/[\x00-\x1F\x7F<>:"\/\\\\|?*]+/u', '_', $name);
+        $name = (string) preg_replace('/[\x00-\x1F\x7F<>:"\/\\\\|?*]+/u', '_', $name);
         if (!mb_check_encoding($name, 'UTF-8')) {
             $name = mb_convert_encoding($name, 'UTF-8', 'UTF-8');
         }
@@ -125,7 +125,7 @@ final class FileSystem
 
     public static function ensureDirectory(string $directory): void
     {
-        if (!is_dir($directory) && !mkdir($directory, 0775, true) && !is_dir($directory)) {
+        if (!is_dir($directory) && !mkdir($directory, 0o775, true) && !is_dir($directory)) {
             throw new RuntimeException(sprintf('Directory "%s" could not be created.', $directory));
         }
         if (!is_writable($directory)) {

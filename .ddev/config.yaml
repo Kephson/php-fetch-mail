@@ -15,7 +15,9 @@ hooks:
 webimage_extra_packages: []
 use_dns_when_possible: true
 composer_version: "2"
-web_environment: []
+web_environment:
+    # allow public/index.php and public/list_folders.php in this local environment only
+    - FETCH_MAIL_WEB_ENABLED=1
 nodejs_version: "16"
 corepack_enable: false
 default_container_timeout: "240"

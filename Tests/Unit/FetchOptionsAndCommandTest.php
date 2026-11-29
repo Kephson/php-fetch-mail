@@ -46,6 +46,43 @@ final class FetchOptionsAndCommandTest extends TestCase
         new FetchOptions('/tmp/out', delete: true, targetFolder: 'INBOX/Done');
     }
 
+    /**
+     * @return iterable<string, array{string|int, int}>
+     */
+    public static function sizes(): iterable
+    {
+        yield 'bytes' => ['1048576', 1_048_576];
+        yield 'int' => [42, 42];
+        yield 'kilobytes' => ['500K', 512_000];
+        yield 'megabytes lower case with b' => ['20mb', 20_971_520];
+        yield 'fraction' => ['1.5G', 1_610_612_736];
+        yield 'zero' => ['0', 0];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('sizes')]
+    public function testParseSize(string|int $input, int $expected): void
+    {
+        self::assertSame($expected, FetchOptions::parseSize($input));
+    }
+
+    public function testParseSizeRejectsGarbage(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        FetchOptions::parseSize('20 Mio');
+    }
+
+    public function testFormatSize(): void
+    {
+        self::assertSame('512 B', FetchOptions::formatSize(512));
+        self::assertSame('25.0 MB', FetchOptions::formatSize(25 * 1024 * 1024));
+    }
+
+    public function testNegativeSizeLimitIsRejected(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        new FetchOptions('/tmp/out', maxMessageSize: -1);
+    }
+
     public function testParseArgumentsSupportsBothSyntaxesAndAliases(): void
     {
         $args = FetchCommand::parseArguments([

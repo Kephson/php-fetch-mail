@@ -35,6 +35,8 @@ final class FetchCommand
         'attachmentsRequired' => false,
         'sort' => true,
         'unseen' => false,
+        'maxMessageSize' => true,
+        'maxAttachmentSize' => true,
         'errorLog' => true,
         'listFolders' => false,
         'help' => false,
@@ -190,7 +192,7 @@ final class FetchCommand
 
         return new FetchOptions(
             outputDir: $args['inputDir'] ?? $this->defaultInputDir ?? (getcwd() ?: '.') . '/input',
-            limit: (int)$limit,
+            limit: (int) $limit,
             newestFirst: $sort === 'desc',
             allowedExtensions: $args['allowedFileExt'] ?? [],
             saveEml: self::bool($args, 'saveToFile', true),
@@ -198,6 +200,8 @@ final class FetchCommand
             targetFolder: $args['mailTargetFolder'] ?? null,
             attachmentsRequired: self::bool($args, 'attachmentsRequired', false),
             onlyUnseen: self::bool($args, 'unseen', false),
+            maxMessageSize: FetchOptions::parseSize($args['maxMessageSize'] ?? 0),
+            maxAttachmentSize: FetchOptions::parseSize($args['maxAttachmentSize'] ?? 0),
         );
     }
 
@@ -220,7 +224,7 @@ final class FetchCommand
                 $processed++;
                 $attachments += count($message->attachments);
             } else {
-                $status = 'skipped';
+                $status = 'skipped' . ($message->skipReason !== null ? ' (' . $message->skipReason . ')' : '');
                 $skipped++;
             }
             $this->line(sprintf(
@@ -257,7 +261,7 @@ final class FetchCommand
         }
         $file = $args['errorLog'] ?? dirname(ConfigLoader::defaultConfigFile(), 2) . '/logs/errors.txt';
         $dir = dirname($file);
-        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+        if (!is_dir($dir) && !@mkdir($dir, 0o775, true) && !is_dir($dir)) {
             return;
         }
         $timestamp = date('Y-m-d H:i:s');
@@ -279,6 +283,8 @@ final class FetchCommand
               --saveToFile 0|1           Save messages as .eml file (default: 1)
               --attachmentsRequired 0|1  Only process messages with at least one allowed attachment
               --unseen                   Only fetch unread messages and mark processed ones as read
+              --maxMessageSize <size>    Skip larger messages without downloading them, e.g. 25M (default: no limit)
+              --maxAttachmentSize <size> Do not save larger attachments, e.g. 10M (default: no limit)
               --mailTargetFolder <name>  Move processed messages to this folder (alias: --targetFolder)
               --delete 0|1               Delete processed messages (cannot be combined with moving)
               --listFolders              List all folders of the mailbox

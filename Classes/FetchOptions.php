@@ -26,6 +26,8 @@ final class FetchOptions
      * @param string|null $targetFolder Move processed messages to this folder on the server
      * @param bool $attachmentsRequired Only process messages with at least one (allowed) attachment
      * @param bool $onlyUnseen Only fetch messages without the \Seen flag
+     * @param int $maxMessageSize Skip messages larger than this many bytes without downloading them, 0 = no limit
+     * @param int $maxAttachmentSize Do not save attachments larger than this many bytes, 0 = no limit
      */
     public function __construct(
         string $outputDir,
@@ -37,12 +39,17 @@ final class FetchOptions
         public readonly ?string $targetFolder = null,
         public readonly bool $attachmentsRequired = false,
         public readonly bool $onlyUnseen = false,
+        public readonly int $maxMessageSize = 0,
+        public readonly int $maxAttachmentSize = 0,
     ) {
         if (trim($outputDir) === '') {
             throw new ConfigurationException('The output directory must not be empty.');
         }
         if ($limit < 0) {
             throw new ConfigurationException('The limit must be 0 (unlimited) or greater.');
+        }
+        if ($maxMessageSize < 0 || $maxAttachmentSize < 0) {
+            throw new ConfigurationException('Size limits must be 0 (unlimited) or greater.');
         }
         if ($delete && $targetFolder !== null && $targetFolder !== '') {
             throw new ConfigurationException(
@@ -68,6 +75,37 @@ final class FetchOptions
         return $extension !== null && in_array(strtolower($extension), $this->allowedExtensions, true);
     }
 
+    /**
+     * Parses a size like "20M", "512K", "1.5G" or "1048576" (bytes) into bytes.
+     */
+    public static function parseSize(string|int $size): int
+    {
+        if (is_int($size)) {
+            return $size;
+        }
+        if (!preg_match('/^\s*(\d+(?:\.\d+)?)\s*([kmg]?)b?\s*$/i', $size, $m)) {
+            throw new ConfigurationException(sprintf('Invalid size "%s", use e.g. 500K, 20M or 1G.', $size));
+        }
+        $factor = match (strtolower($m[2])) {
+            'k' => 1024,
+            'm' => 1024 ** 2,
+            'g' => 1024 ** 3,
+            default => 1,
+        };
+
+        return (int) round((float) $m[1] * $factor);
+    }
+
+    public static function formatSize(int $bytes): string
+    {
+        return match (true) {
+            $bytes >= 1024 ** 3 => sprintf('%.1f GB', $bytes / 1024 ** 3),
+            $bytes >= 1024 ** 2 => sprintf('%.1f MB', $bytes / 1024 ** 2),
+            $bytes >= 1024 => sprintf('%.1f KB', $bytes / 1024),
+            default => $bytes . ' B',
+        };
+    }
+
     public function moveTarget(): ?string
     {
         return $this->targetFolder === '' ? null : $this->targetFolder;
@@ -84,7 +122,7 @@ final class FetchOptions
         }
         $normalized = [];
         foreach ($extensions as $extension) {
-            $extension = strtolower(ltrim(trim((string)$extension), '.'));
+            $extension = strtolower(ltrim(trim((string) $extension), '.'));
             if ($extension !== '') {
                 $normalized[] = $extension;
             }

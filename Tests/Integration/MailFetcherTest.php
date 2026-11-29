@@ -34,7 +34,7 @@ final class MailFetcherTest extends TestCase
             host: $host,
             username: 'test-' . bin2hex(random_bytes(6)) . '@example.com',
             password: 'secret',
-            port: (int)(getenv('IMAP_TEST_PORT') ?: 3143),
+            port: (int) (getenv('IMAP_TEST_PORT') ?: 3143),
             encryption: MailboxConfig::ENCRYPTION_NONE,
         );
         $this->mailbox = new Mailbox($this->config->toImapEngineConfig());
@@ -70,14 +70,14 @@ final class MailFetcherTest extends TestCase
         [$invoice, $second, $noSender, $cp1252] = $results;
 
         foreach ($results as $result) {
-            self::assertNull($result->error, (string)$result->error);
+            self::assertNull($result->error, (string) $result->error);
         }
 
         // encoded-word subject and ISO-8859-1 body are decoded (old code: "Gr??e")
         self::assertSame('Rechnung Grüße', $invoice->subject);
         self::assertSame('joerg@example.com', $invoice->fromEmail);
         self::assertSame('Jörg Müller', $invoice->fromName);
-        self::assertStringContainsString('Viele Grüße', (string)$invoice->text);
+        self::assertStringContainsString('Viele Grüße', (string) $invoice->text);
 
         // only pdf/png saved, .php skipped, same names do not overwrite each other
         self::assertTrue($invoice->processed);
@@ -92,7 +92,7 @@ final class MailFetcherTest extends TestCase
         self::assertSame('%PDF-second', file_get_contents($second->attachments[0]));
 
         // inline image reference points to the saved file (old code never replaced it)
-        self::assertStringContainsString('src="attachments/logo.png"', (string)$invoice->html);
+        self::assertStringContainsString('src="attachments/logo.png"', (string) $invoice->html);
 
         // no sender + no attachment: skipped, no TypeError like before
         self::assertFalse($noSender->processed);
@@ -101,11 +101,11 @@ final class MailFetcherTest extends TestCase
 
         // lower-case "windows-1252" charset (old code converted it as UTF-8)
         self::assertFalse($cp1252->processed);
-        self::assertStringContainsString('Preis: 5 €', (string)$cp1252->text);
+        self::assertStringContainsString('Preis: 5 €', (string) $cp1252->text);
 
         // .eml is the unmodified original message
         self::assertNotNull($invoice->emlPath);
-        $eml = (string)file_get_contents($invoice->emlPath);
+        $eml = (string) file_get_contents($invoice->emlPath);
         self::assertStringContainsString('Message-ID: <invoice-1@example.com>', $eml);
         self::assertStringContainsString('JVBERi1maXJzdA==', $eml);
         self::assertSame(realpath($this->outputDir), realpath(dirname($invoice->emlPath)));
@@ -161,6 +161,71 @@ final class MailFetcherTest extends TestCase
         $fetcher->disconnect();
     }
 
+    public function testTooLargeMessagesAreSkippedWithoutDownloadAndStayInTheMailbox(): void
+    {
+        $this->appendFixtures();
+        $big = base64_encode(random_bytes(300_000));
+        $this->mailbox->inbox()->messages()->append(str_replace("\n", "\r\n", <<<MAIL
+            From: big@example.com
+            Subject: Huge scan
+            Message-ID: <big@example.com>
+            MIME-Version: 1.0
+            Content-Type: multipart/mixed; boundary="b"
+
+            --b
+            Content-Type: application/pdf
+            Content-Disposition: attachment; filename="scan.pdf"
+            Content-Transfer-Encoding: base64
+
+            {$big}
+            --b--
+            MAIL));
+        $this->mailbox->folders()->create('Processed');
+
+        $fetcher = new MailFetcher($this->config);
+        $results = $fetcher->fetch(new FetchOptions(
+            outputDir: $this->outputDir,
+            targetFolder: 'Processed',
+            maxMessageSize: 100 * 1024,
+        ));
+        $fetcher->disconnect();
+
+        self::assertCount(5, $results);
+        $huge = array_values(array_filter($results, static fn(FetchedMessage $m): bool => $m->subject === 'Huge scan'));
+        self::assertCount(1, $huge);
+        self::assertFalse($huge[0]->processed);
+        self::assertSame('big@example.com', $huge[0]->fromEmail);
+        self::assertGreaterThan(100 * 1024, (int) $huge[0]->size);
+        self::assertStringContainsString('message too large', (string) $huge[0]->skipReason);
+        self::assertStringContainsString('limit 100.0 KB', (string) $huge[0]->skipReason);
+        self::assertFileDoesNotExist($this->outputDir . 'attachments/scan.pdf');
+
+        // the 4 small messages were moved, the large one stays
+        $this->mailbox->disconnect();
+        self::assertSame(1, $this->mailbox->inbox()->messages()->count());
+        self::assertSame(4, $this->mailbox->folders()->findOrFail('Processed')->messages()->count());
+    }
+
+    public function testTooLargeAttachmentsAreNotSaved(): void
+    {
+        $this->appendFixtures();
+
+        $fetcher = new MailFetcher($this->config);
+        // logo.png = 7 bytes, the PDFs 10/11 bytes, evil.php 20 bytes
+        $results = $fetcher->fetch(new FetchOptions(
+            outputDir: $this->outputDir,
+            limit: 1,
+            newestFirst: false,
+            attachmentsRequired: true,
+            maxAttachmentSize: 8,
+        ));
+        $fetcher->disconnect();
+
+        self::assertSame(['logo.png'], array_map('basename', $results[0]->attachments));
+        self::assertCount(3, $results[0]->skippedAttachments);
+        self::assertTrue($results[0]->processed);
+    }
+
     public function testMissingTargetFolderFailsBeforeAnythingIsWritten(): void
     {
         $this->appendFixtures();
@@ -197,94 +262,94 @@ final class MailFetcherTest extends TestCase
 
         return [
             <<<MAIL
-            From: =?UTF-8?Q?J=C3=B6rg_M=C3=BCller?= <joerg@example.com>
-            To: test@example.com
-            Subject: =?UTF-8?B?UmVjaG51bmcgR3LDvMOfZQ==?=
-            Date: Mon, 02 Nov 2026 10:00:00 +0100
-            Message-ID: <invoice-1@example.com>
-            MIME-Version: 1.0
-            Content-Type: multipart/mixed; boundary="outer"
+                From: =?UTF-8?Q?J=C3=B6rg_M=C3=BCller?= <joerg@example.com>
+                To: test@example.com
+                Subject: =?UTF-8?B?UmVjaG51bmcgR3LDvMOfZQ==?=
+                Date: Mon, 02 Nov 2026 10:00:00 +0100
+                Message-ID: <invoice-1@example.com>
+                MIME-Version: 1.0
+                Content-Type: multipart/mixed; boundary="outer"
 
-            --outer
-            Content-Type: multipart/related; boundary="rel"
+                --outer
+                Content-Type: multipart/related; boundary="rel"
 
-            --rel
-            Content-Type: multipart/alternative; boundary="alt"
+                --rel
+                Content-Type: multipart/alternative; boundary="alt"
 
-            --alt
-            Content-Type: text/plain; charset=iso-8859-1
-            Content-Transfer-Encoding: quoted-printable
+                --alt
+                Content-Type: text/plain; charset=iso-8859-1
+                Content-Transfer-Encoding: quoted-printable
 
-            Viele Gr=FC=DFe
-            --alt
-            Content-Type: text/html; charset=utf-8
+                Viele Gr=FC=DFe
+                --alt
+                Content-Type: text/html; charset=utf-8
 
-            <p>Viele Grüße</p><img src="cid:logo@example.com">
-            --alt--
-            --rel
-            Content-Type: image/png; name="logo.png"
-            Content-Transfer-Encoding: base64
-            Content-ID: <logo@example.com>
-            Content-Disposition: inline; filename="logo.png"
+                <p>Viele Grüße</p><img src="cid:logo@example.com">
+                --alt--
+                --rel
+                Content-Type: image/png; name="logo.png"
+                Content-Transfer-Encoding: base64
+                Content-ID: <logo@example.com>
+                Content-Disposition: inline; filename="logo.png"
 
-            $png
-            --rel--
-            --outer
-            Content-Type: application/pdf; name="report.pdf"
-            Content-Transfer-Encoding: base64
-            Content-Disposition: attachment; filename="report.pdf"
+                $png
+                --rel--
+                --outer
+                Content-Type: application/pdf; name="report.pdf"
+                Content-Transfer-Encoding: base64
+                Content-Disposition: attachment; filename="report.pdf"
 
-            $pdf1
-            --outer
-            Content-Type: application/pdf
-            Content-Transfer-Encoding: base64
-            Content-Disposition: attachment; filename="=?UTF-8?B?w5xiZXJzaWNodC5wZGY=?="
+                $pdf1
+                --outer
+                Content-Type: application/pdf
+                Content-Transfer-Encoding: base64
+                Content-Disposition: attachment; filename="=?UTF-8?B?w5xiZXJzaWNodC5wZGY=?="
 
-            $pdf1
-            --outer
-            Content-Type: application/x-php; name="../../evil.php"
-            Content-Transfer-Encoding: base64
-            Content-Disposition: attachment; filename="../../evil.php"
+                $pdf1
+                --outer
+                Content-Type: application/x-php; name="../../evil.php"
+                Content-Transfer-Encoding: base64
+                Content-Disposition: attachment; filename="../../evil.php"
 
-            $php
-            --outer--
-            MAIL,
+                $php
+                --outer--
+                MAIL,
             <<<MAIL
-            From: other@example.com
-            Subject: Second
-            Date: Mon, 02 Nov 2026 10:00:00 +0100
-            Message-ID: <invoice-2@example.com>
-            MIME-Version: 1.0
-            Content-Type: multipart/mixed; boundary="b"
+                From: other@example.com
+                Subject: Second
+                Date: Mon, 02 Nov 2026 10:00:00 +0100
+                Message-ID: <invoice-2@example.com>
+                MIME-Version: 1.0
+                Content-Type: multipart/mixed; boundary="b"
 
-            --b
-            Content-Type: text/plain
+                --b
+                Content-Type: text/plain
 
-            Second report
-            --b
-            Content-Type: application/pdf; name="report.pdf"
-            Content-Transfer-Encoding: base64
-            Content-Disposition: attachment; filename="report.pdf"
+                Second report
+                --b
+                Content-Type: application/pdf; name="report.pdf"
+                Content-Transfer-Encoding: base64
+                Content-Disposition: attachment; filename="report.pdf"
 
-            $pdf2
-            --b--
-            MAIL,
+                $pdf2
+                --b--
+                MAIL,
             <<<MAIL
-            Subject: (no sender)
-            Message-ID: <nosender@example.com>
-            Content-Type: text/plain
+                Subject: (no sender)
+                Message-ID: <nosender@example.com>
+                Content-Type: text/plain
 
-            Mail without From header and without Date.
-            MAIL,
+                Mail without From header and without Date.
+                MAIL,
             <<<MAIL
-            From: shop@example.com
-            Subject: Preis
-            Date: Tue, 03 Nov 2026 09:00:00 +0100
-            Content-Type: text/plain; charset=windows-1252
-            Content-Transfer-Encoding: quoted-printable
+                From: shop@example.com
+                Subject: Preis
+                Date: Tue, 03 Nov 2026 09:00:00 +0100
+                Content-Type: text/plain; charset=windows-1252
+                Content-Transfer-Encoding: quoted-printable
 
-            Preis: 5 =80
-            MAIL,
+                Preis: 5 =80
+                MAIL,
         ];
     }
 

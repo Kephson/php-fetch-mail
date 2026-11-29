@@ -32,7 +32,7 @@ final class ConfigLoader
         }
 
         // CLI values are strings: allow "0" to match the integer key 0
-        $entry = $all[$key] ?? (is_numeric($key) ? ($all[(int)$key] ?? null) : null);
+        $entry = $all[$key] ?? (is_numeric($key) ? ($all[(int) $key] ?? null) : null);
         if (!is_array($entry)) {
             throw new ConfigurationException(sprintf('No mailbox configuration with key "%s" found.', $key));
         }

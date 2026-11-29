@@ -91,7 +91,7 @@ final class MailboxConfig
             throw new ConfigurationException(sprintf('Config value "%s" must be a string.', $key));
         }
 
-        return (string)$value;
+        return (string) $value;
     }
 
     /**
@@ -101,7 +101,7 @@ final class MailboxConfig
     {
         $value = $config[$key] ?? $default;
         if (is_string($value) && ctype_digit($value)) {
-            return (int)$value;
+            return (int) $value;
         }
         if (!is_int($value)) {
             throw new ConfigurationException(sprintf('Config value "%s" must be an integer.', $key));
@@ -120,7 +120,7 @@ final class MailboxConfig
             throw new ConfigurationException(sprintf('Config value "%s" must be true or false.', $key));
         }
 
-        return (bool)$value;
+        return (bool) $value;
     }
 
     /**
@@ -147,7 +147,7 @@ final class MailboxConfig
 
         $result = [
             'host' => $m['host'],
-            'port' => $m['port'] !== '' ? (int)$m['port'] : ($encryption === self::ENCRYPTION_SSL ? 993 : 143),
+            'port' => $m['port'] !== '' ? (int) $m['port'] : ($encryption === self::ENCRYPTION_SSL ? 993 : 143),
             'encryption' => $encryption,
             'validateCert' => !in_array('novalidate-cert', $flags, true),
         ];

@@ -116,3 +116,23 @@ jobs:
 
       - name: PHPStan (level max, PHP 8.2 – 8.5)
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+  code-style:
+    name: Code style (PER-CS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, iconv, openssl, fileinfo, zip, :imap
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer update --prefer-stable --no-interaction --no-progress
+
+      - name: PHP-CS-Fixer
+        run: vendor/bin/php-cs-fixer check --diff --show-progress=none

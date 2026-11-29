@@ -3,14 +3,14 @@
 PHP library and command line tool to fetch e-mails from an IMAP mailbox and store them as `.eml` files
 together with their attachments. Processed mails can be moved to another folder or deleted.
 
-Since version 3 it is based on [DirectoryTree/ImapEngine](https://github.com/DirectoryTree/ImapEngine) and
+Since version 2 it is based on [DirectoryTree/ImapEngine](https://github.com/DirectoryTree/ImapEngine) and
 **no longer needs `ext-imap`**, which was removed from PHP core in PHP 8.4 and can no longer be built on
 current Linux distributions (e.g. Debian 13).
 
 ## Requirements
 
 * PHP 8.2 – 8.5 (tested on 8.2, 8.3, 8.4 and 8.5)
-* ext-mbstring, ext-iconv, ext-openssl, ext-fileinfo (part of nearly every PHP build)
+* ext-mbstring, ext-ctype, ext-iconv, ext-openssl, ext-fileinfo (part of nearly every PHP build)
 
 ## Installation
 
@@ -38,7 +38,7 @@ return [
 ];
 ```
 
-The old format of version 2 (`'hostname' => '{imap.example.com:993/imap/ssl}'`, `'defaultFolder'`) is still
+The old format of version 1 (`'hostname' => '{imap.example.com:993/imap/ssl}'`, `'defaultFolder'`) is still
 supported and converted automatically.
 
 ## Command line
@@ -61,6 +61,8 @@ options for backward compatibility.
 | `--saveToFile 0\|1` | Save each processed message as `.eml` file | `1` |
 | `--attachmentsRequired 0\|1` | Only process messages with at least one allowed attachment | `0` |
 | `--unseen` | Only fetch unread messages and mark processed ones as read | off |
+| `--maxMessageSize <size>` | Skip larger messages without downloading them (e.g. `25M`); they are listed as skipped and stay in the mailbox | no limit |
+| `--maxAttachmentSize <size>` | Do not save larger attachments (e.g. `10M`) | no limit |
 | `--mailTargetFolder <name>` | Move processed messages to this folder (alias `--targetFolder`) | – |
 | `--delete 0\|1` | Delete processed messages (cannot be combined with moving) | `0` |
 | `--listFolders` | List all folders of the mailbox | – |
@@ -122,6 +124,7 @@ variable `FETCH_MAIL_WEB_ENABLED=1`; files are then stored in `input/` outside o
 composer install
 composer test        # unit tests; integration tests need an IMAP server, see below
 composer analyse     # PHPStan, level max
+composer cs-check    # code style (PER-CS), fix with: composer cs-fix
 ```
 
 Integration tests against [GreenMail](https://greenmail-mail-test.github.io/greenmail/):
@@ -133,7 +136,7 @@ docker run -d --name greenmail -p 3143:3143 \
 IMAP_TEST_HOST=localhost IMAP_TEST_PORT=3143 vendor/bin/phpunit
 ```
 
-## Upgrading from version 2
+## Upgrading from version 1
 
 * The class `EHAERER\FetchMail\Imap` was replaced by `MailFetcher`, `FetchOptions` and `MailboxConfig`.
 * `ext-imap` is no longer required; existing `login/config.php` files keep working.

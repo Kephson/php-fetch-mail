@@ -11,6 +11,7 @@ use DirectoryTree\ImapEngine\FolderInterface;
 use DirectoryTree\ImapEngine\Mailbox;
 use DirectoryTree\ImapEngine\MailboxInterface;
 use DirectoryTree\ImapEngine\MessageInterface;
+use DirectoryTree\ImapEngine\MessageQueryInterface;
 use EHAERER\FetchMail\Exception\ConfigurationException;
 use Throwable;
 
@@ -88,11 +89,11 @@ final class MailFetcher
             throw new ConfigurationException(sprintf('Target folder "%s" does not exist.', $target));
         }
 
-        $query = $folder->messages()->withHeaders()->withBody()->leaveUnread();
-        if ($options->onlyUnseen) {
-            $query->unseen();
+        $query = $this->newQuery($folder, $options)->withHeaders()->withBody();
+        if ($options->maxMessageSize > 0) {
+            // filtered by the server (SEARCH SMALLER), too large messages are never downloaded
+            $query->smaller($options->maxMessageSize + 1);
         }
-        $options->newestFirst ? $query->newest() : $query->oldest();
 
         $results = [];
         $doneUids = [];
@@ -109,6 +110,63 @@ final class MailFetcher
 
         $this->finishOnServer($folder, $doneUids, $options);
 
+        if ($options->maxMessageSize > 0) {
+            // report skipped messages, otherwise they would stay in the mailbox unnoticed
+            array_push($results, ...$this->oversizedMessages($folder, $options));
+        }
+
+        return $results;
+    }
+
+    private function newQuery(FolderInterface $folder, FetchOptions $options): MessageQueryInterface
+    {
+        $query = $folder->messages()->leaveUnread();
+        if ($options->onlyUnseen) {
+            $query->unseen();
+        }
+
+        return $options->newestFirst ? $query->newest() : $query->oldest();
+    }
+
+    /**
+     * Only headers and size are fetched for these messages.
+     *
+     * @return list<FetchedMessage>
+     */
+    private function oversizedMessages(FolderInterface $folder, FetchOptions $options): array
+    {
+        $query = $this->newQuery($folder, $options)->withHeaders()->withSize();
+        $query->larger($options->maxMessageSize);
+
+        $results = [];
+        foreach ($query->lazy(self::CHUNK_SIZE) as $message) {
+            if ($options->limit > 0 && count($results) >= $options->limit) {
+                break;
+            }
+            $size = $message->size();
+            $results[] = new FetchedMessage(
+                uid: $message->uid(),
+                messageId: $message->messageId(),
+                subject: (string) $message->subject(),
+                date: $message->date()?->toDateTimeImmutable(),
+                fromEmail: $message->from()?->email(),
+                fromName: $message->from()?->name() ?: null,
+                cc: [],
+                text: null,
+                html: null,
+                attachments: [],
+                skippedAttachments: [],
+                emlPath: null,
+                processed: false,
+                skipReason: sprintf(
+                    'message too large (%s, limit %s)',
+                    $size !== null ? FetchOptions::formatSize($size) : '?',
+                    FetchOptions::formatSize($options->maxMessageSize)
+                ),
+                size: $size,
+            );
+        }
+
         return $results;
     }
 
@@ -123,13 +181,15 @@ final class MailFetcher
         try {
             $from = $message->from();
             $date = $message->date()?->toDateTimeImmutable();
-            $subject = (string)$message->subject();
+            $subject = (string) $message->subject();
 
             /** @var list<Attachment> $toSave */
             $toSave = [];
             $skipped = [];
             foreach ($message->attachments() as $attachment) {
-                if ($options->isExtensionAllowed($attachment->extension())) {
+                $allowed = $options->isExtensionAllowed($attachment->extension())
+                    && ($options->maxAttachmentSize === 0 || $this->attachmentSize($attachment) <= $options->maxAttachmentSize);
+                if ($allowed) {
                     $toSave[] = $attachment;
                 } else {
                     $skipped[] = $attachment->filename() ?? $attachment->contentType();
@@ -159,7 +219,7 @@ final class MailFetcher
                     $emlPath = FileSystem::writeUnique(
                         $options->outputDir,
                         $this->emlFileName($message->uid(), $date, $from),
-                        (string)$message
+                        (string) $message
                     );
                     $written[] = $emlPath;
                 }
@@ -179,6 +239,8 @@ final class MailFetcher
                 skippedAttachments: $skipped,
                 emlPath: $emlPath,
                 processed: $processed,
+                skipReason: $processed ? null : 'no matching attachment',
+                size: $message->size(),
             );
         } catch (Throwable $e) {
             // the message stays on the server and is fetched again next time:
@@ -244,6 +306,11 @@ final class MailFetcher
         }
     }
 
+    private function attachmentSize(Attachment $attachment): int
+    {
+        return $attachment->contentStream()->getSize() ?? strlen($attachment->contents());
+    }
+
     private function attachmentFileName(Attachment $attachment): string
     {
         $name = $attachment->filename();
@@ -257,7 +324,7 @@ final class MailFetcher
 
     private function emlFileName(int $uid, ?\DateTimeImmutable $date, ?Address $from): string
     {
-        $parts = [($date ?? new \DateTimeImmutable())->format('Ymd-His'), (string)$uid];
+        $parts = [($date ?? new \DateTimeImmutable())->format('Ymd-His'), (string) $uid];
         if ($from !== null && $from->email() !== '') {
             $parts[] = $from->email();
         }
