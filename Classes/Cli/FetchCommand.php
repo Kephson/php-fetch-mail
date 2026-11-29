@@ -259,7 +259,7 @@ final class FetchCommand
         if ($errors === []) {
             return;
         }
-        $file = $args['errorLog'] ?? dirname(ConfigLoader::defaultConfigFile(), 2) . '/logs/errors.txt';
+        $file = $args['errorLog'] ?? ConfigLoader::baseDirectory() . '/logs/errors.txt';
         $dir = dirname($file);
         if (!is_dir($dir) && !@mkdir($dir, 0o775, true) && !is_dir($dir)) {
             return;

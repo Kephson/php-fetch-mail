@@ -18,6 +18,7 @@
 	],
 	"require": {
 		"php": "^8.2",
+		"composer-runtime-api": "^2.0",
 		"ext-mbstring": "*",
 		"ext-ctype": "*",
 		"directorytree/imapengine": "^1.27"

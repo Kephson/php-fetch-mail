@@ -112,6 +112,32 @@ final class MailboxConfigTest extends TestCase
         }
     }
 
+    public function testBaseDirectoryIsThePackageWhenItIsTheRootProject(): void
+    {
+        $packageDir = dirname(__DIR__, 2);
+
+        self::assertSame($packageDir, ConfigLoader::resolveBaseDirectory('ehaerer/php-fetch-mail', '/somewhere'));
+        self::assertSame($packageDir, ConfigLoader::resolveBaseDirectory(null, '/somewhere'));
+    }
+
+    /**
+     * Installed with "composer require": config and logs must not end up in vendor/.
+     */
+    public function testBaseDirectoryIsTheWorkingDirectoryWhenInstalledAsDependency(): void
+    {
+        self::assertSame('/srv/my-app', ConfigLoader::resolveBaseDirectory('acme/my-app', '/srv/my-app/'));
+    }
+
+    public function testMissingConfigMessageMentionsConfigOption(): void
+    {
+        try {
+            ConfigLoader::load(0, '/does/not/exist.php');
+            self::fail('Exception expected');
+        } catch (ConfigurationException $e) {
+            self::assertStringContainsString('--config <file>', $e->getMessage());
+        }
+    }
+
     public function testLoaderReportsMissingFile(): void
     {
         $this->expectException(ConfigurationException::class);

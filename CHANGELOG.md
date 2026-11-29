@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-11-29
+
+### Fixed
+
+- Installed as a dependency (`composer require`), the default config file `login/config.php` and the
+  error log `logs/errors.txt` were expected inside `vendor/ehaerer/php-fetch-mail/`, where they would be
+  lost on the next `composer update`. They are now looked up in the current working directory.
+  Used as root project (cloned repository), nothing changes.
+- The error message for a missing config file now mentions the `--config <file>` option.
+
+### Changed
+
+- Requires `composer-runtime-api` ^2.0 (Composer 2).
+
 ## [2.0.0] - 2026-11-29
 
 Version 2 is a rewrite with the help of Claude Code with Opus 5.5. It no longer needs `ext-imap`, runs on PHP 8.2 to 8.5 and fixes several bugs,
@@ -80,5 +94,6 @@ see "Upgrading from version 1" in the README.
 
 Version 1 was based on `ext-imap` and supported PHP 7.4 – 8.x.
 
+[2.0.1]: https://github.com/Kephson/php-fetch-mail/compare/2.0.0...2.0.1
 [2.0.0]: https://github.com/Kephson/php-fetch-mail/compare/1.0.4...2.0.0
 [1.0.4]: https://github.com/Kephson/php-fetch-mail/releases/tag/1.0.4

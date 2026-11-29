@@ -38,6 +38,10 @@ return [
 ];
 ```
 
+When the package is installed as a dependency (`composer require`), `login/config.php` and
+`logs/errors.txt` are looked up in the current working directory instead of inside `vendor/`.
+Alternatively pass the config file with `--config <file>`.
+
 The old format of version 1 (`'hostname' => '{imap.example.com:993/imap/ssl}'`, `'defaultFolder'`) is still
 supported and converted automatically.
 
