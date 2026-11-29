@@ -1,0 +1,10 @@
+parameters:
+    level: max
+    phpVersion:
+        min: 80200
+        max: 80599
+    paths:
+        - Classes
+        - public
+        - bin/fetch-mail
+        - Tests

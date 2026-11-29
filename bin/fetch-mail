@@ -1,0 +1,24 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use EHAERER\FetchMail\Cli\FetchCommand;
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+// works both inside this project and when installed as a Composer dependency
+foreach ([__DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'] as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+        break;
+    }
+}
+if (!class_exists(FetchCommand::class)) {
+    fwrite(STDERR, "Autoloader not found, run \"composer install\" first.\n");
+    exit(2);
+}
+
+exit((new FetchCommand())->run($argv));

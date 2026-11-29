@@ -1,26 +1,52 @@
 {
 	"name": "ehaerer/php-fetch-mail",
-	"description": "PHP-library to fetch e-mails from an SMTP mailbox to store the e-mail and attachment(s).",
-	"type": "project",
+	"description": "PHP library and CLI tool to fetch e-mails from an IMAP mailbox and store the e-mails (.eml) and their attachments.",
+	"type": "library",
 	"license": "MIT",
+	"keywords": [
+		"imap",
+		"mail",
+		"attachments",
+		"eml",
+		"fetch"
+	],
 	"authors": [
 		{
 			"name": "Ephraim Härer",
 			"email": "mail@ephra.im"
 		}
 	],
-	"minimum-stability": "dev",
 	"require": {
-		"php": "^7.4 || ^8.0",
-		"ext-json": "*",
-		"ext-simplexml": "*",
-		"ext-imap": "*",
+		"php": "^8.2",
 		"ext-mbstring": "*",
-		"ext-iconv": "*"
+		"ext-ctype": "*",
+		"directorytree/imapengine": "^1.27"
+	},
+	"require-dev": {
+		"phpunit/phpunit": "^11.5",
+		"phpstan/phpstan": "^2.1"
 	},
 	"autoload": {
 		"psr-4": {
 			"EHAERER\\FetchMail\\": "Classes/"
 		}
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"EHAERER\\FetchMail\\Tests\\": "Tests/"
+		}
+	},
+	"bin": [
+		"bin/fetch-mail"
+	],
+	"config": {
+		"platform": {
+			"php": "8.2.0"
+		},
+		"sort-packages": true
+	},
+	"scripts": {
+		"test": "phpunit",
+		"analyse": "phpstan analyse --memory-limit=512M"
 	}
 }

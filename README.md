@@ -1,119 +1,143 @@
 # PHP fetch mail
 
-PHP-library to fetch e-mails from an SMTP mailbox to store the e-mail and attachment(s).
-It's based on https://github.com/kirilkirkov/PHP-IMAP-Messages-Fetcher and extended with the option to use it via command line .
+PHP library and command line tool to fetch e-mails from an IMAP mailbox and store them as `.eml` files
+together with their attachments. Processed mails can be moved to another folder or deleted.
 
-> This script allows to fetch e-mails from a mailbox via PHP IMAP functions.
-> It reads the mails and write them to .eml-files and also writes the attachments if some exist.
+Since version 3 it is based on [DirectoryTree/ImapEngine](https://github.com/DirectoryTree/ImapEngine) and
+**no longer needs `ext-imap`**, which was removed from PHP core in PHP 8.4 and can no longer be built on
+current Linux distributions (e.g. Debian 13).
 
-The following PHP extensions are needed to run the project:
+## Requirements
 
-* ext-json
-* ext-simplexml
-* ext-imap
-* ext-mbstring
-* ext-iconv
+* PHP 8.2 – 8.5 (tested on 8.2, 8.3, 8.4 and 8.5)
+* ext-mbstring, ext-iconv, ext-openssl, ext-fileinfo (part of nearly every PHP build)
 
-The installation with the package manager [Composer](https://getcomposer.org/) is recommended.
-
-Install it with **composer require ehaerer/php-fetch-mail**.
-
-## 1 Features
-
-* Use it via commandline
-* Use it via webserver
-
-## 2 Usage
-
-### 2.1 Minimal setup
-
-#### Create config file
-
-Copy the file config.sample.php within the /login folder to /login/config.php and add the credentials for your mailbox.
-
-### 2.2 Execute
-
-#### Execute via command line
-
-On Windows you can execute the script via commandline with PHP .exe build files:
+## Installation
 
 ```
-C:\mypath-to-php\php-7.4.15\php.exe -e -c C:\mypath-to-php\php-7.4.15\php.ini C:\mypath-to-fetch-mail\fetch-mail\public\index.php --inputDir "C:\mypath-to-input-dir\fetch-mail\public\input\" --credentials 0 --allowedFileExt pdf  --saveToFile 1
+composer require ehaerer/php-fetch-mail
 ```
 
-Possible arguments via commandline:
+or clone the repository and run `composer install`.
 
----
+## Configuration
 
-```
---inputDir "C:\mypath-to-input-dir\fetch-mail\public\input\"
-```
+Copy `login/config.sample.php` to `login/config.php` and add your mailbox(es):
 
-Full path to the input directory where to write the .eml files and attachments.
-
----
-
-```
---limit 10
-```
-
-The limit of files to read from mailbox. Default is 100.
-
----
-
-```
---credentials key
+```php
+return [
+    0 => [
+        'host' => 'imap.example.com',
+        'port' => 993,
+        'encryption' => 'ssl',      // "ssl", "starttls" or "" (unencrypted)
+        'validateCert' => true,
+        'folder' => 'INBOX',
+        'username' => 'me@example.com',
+        'password' => '…',
+    ],
+];
 ```
 
-The key of the credentials to read from config.php file. It is possible to define multiple credentials there.
+The old format of version 2 (`'hostname' => '{imap.example.com:993/imap/ssl}'`, `'defaultFolder'`) is still
+supported and converted automatically.
 
----
-
-```
---allowedFileExt pdf,csv,txt
-```
-
-The file extensions of allowed file types.
-
----
+## Command line
 
 ```
---saveToFile 0
+php bin/fetch-mail --credentials 0 --inputDir /path/to/input --allowedFileExt pdf,png --mailTargetFolder "INBOX/Processed"
 ```
 
-Save email to eml file or not, could be 0 or 1; default is 1.
+On Windows see `execution_examples.bat`. `public/index.php` and `public/list_folders.php` accept the same
+options for backward compatibility.
 
----
+| Option | Description | Default |
+|---|---|---|
+| `--credentials <key>` | Key of the mailbox in `login/config.php` | `0` |
+| `--config <file>` | Alternative config file | `login/config.php` |
+| `--inputDir <dir>` | Directory for `.eml` files; attachments are saved to `<dir>/attachments/` | `./input` |
+| `--limit <n>` | Max. number of messages, `0` = unlimited | `100` |
+| `--sort asc\|desc` | Process oldest or newest messages first | `desc` |
+| `--allowedFileExt <list>` | Only save attachments with these extensions, e.g. `pdf,png` | all |
+| `--saveToFile 0\|1` | Save each processed message as `.eml` file | `1` |
+| `--attachmentsRequired 0\|1` | Only process messages with at least one allowed attachment | `0` |
+| `--unseen` | Only fetch unread messages and mark processed ones as read | off |
+| `--mailTargetFolder <name>` | Move processed messages to this folder (alias `--targetFolder`) | – |
+| `--delete 0\|1` | Delete processed messages (cannot be combined with moving) | `0` |
+| `--listFolders` | List all folders of the mailbox | – |
+| `--errorLog <file>` | Error log file | `logs/errors.txt` |
+| `--help` | Show all options | – |
+
+Exit codes: `0` ok, `1` some messages failed, `2` invalid options or configuration, `3` connection error.
+
+Messages are only moved or deleted after they were stored successfully. Skipped messages
+(`--attachmentsRequired`) and failed messages stay untouched in the mailbox.
+
+## Usage as library
+
+```php
+use EHAERER\FetchMail\FetchOptions;
+use EHAERER\FetchMail\MailboxConfig;
+use EHAERER\FetchMail\MailFetcher;
+
+$fetcher = new MailFetcher(new MailboxConfig(
+    host: 'imap.example.com',
+    username: 'me@example.com',
+    password: getenv('IMAP_PASSWORD'),
+));
+// or with a key from login/config.php: $fetcher = MailFetcher::fromConfigFile(0);
+
+$messages = $fetcher->fetch(new FetchOptions(
+    outputDir: '/var/data/mail-input',
+    allowedExtensions: ['pdf'],
+    targetFolder: 'INBOX/Processed',
+    attachmentsRequired: true,
+));
+$fetcher->disconnect();
+
+foreach ($messages as $message) {
+    // $message->uid, ->subject, ->fromEmail, ->date, ->text, ->html,
+    // ->attachments (saved paths), ->emlPath, ->processed, ->error
+}
+```
+
+Errors are reported with exceptions (`ConfigurationException`, ImapEngine connection exceptions) – the library
+never calls `exit()`.
+
+## Web server
+
+Running the fetcher via web server is **disabled by default**: every request would read and possibly move or
+delete mails, and saved attachments must never be reachable through the document root.
+For a protected local environment (e.g. [DDEV](https://ddev.com/)) it can be enabled with the environment
+variable `FETCH_MAIL_WEB_ENABLED=1`; files are then stored in `input/` outside of `public/`.
+
+## Security notes
+
+* Attachment file names are sanitized (no path components, no reserved characters) and existing files are
+  never overwritten (`report.pdf`, `report_1.pdf`, …).
+* Restrict saved attachments with `--allowedFileExt` and keep the input directory outside of any web root.
+
+## Development
 
 ```
---delete 0
+composer install
+composer test        # unit tests; integration tests need an IMAP server, see below
+composer analyse     # PHPStan, level max
 ```
 
-Delete email after reading it from server, could be 0 or 1; default is 0.
-
----
+Integration tests against [GreenMail](https://greenmail-mail-test.github.io/greenmail/):
 
 ```
---mailTargetFolder "INBOX/Processed"
+docker run -d --name greenmail -p 3143:3143 \
+  -e GREENMAIL_OPTS="-Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled" \
+  greenmail/standalone
+IMAP_TEST_HOST=localhost IMAP_TEST_PORT=3143 vendor/bin/phpunit
 ```
 
-Move email after reading it from server to this destination folder on server, e.g. to "INBOX/Processed".
+## Upgrading from version 2
 
----
-
-```
---attachmentsRequired 1
-```
-
-If set, only mails with the attachments defined in allowedFileExt will be processed; could be 0 or 1; default is 0.
-
----
-
-#### Execute via webserver, e.g. ddev
-
-Use a local development environment like [ddev local](https://github.com/drud/ddev/) to use a local webserver.
-
-Point your webserver to the public folder (a ddev configuration is still in the project).
-
-Run the local URL https://php-fetch-mail.ddev.site/index.php e.g. with ddev.
-
+* The class `EHAERER\FetchMail\Imap` was replaced by `MailFetcher`, `FetchOptions` and `MailboxConfig`.
+* `ext-imap` is no longer required; existing `login/config.php` files keep working.
+* CLI options are unchanged; unknown options now cause an error instead of being ignored.
+* `--delete 1` together with a target folder is rejected (previously the move silently failed).
+* Attached e-mails (`message/rfc822`) are no longer saved as one file; their attachments are extracted instead.
+* `public/index.php` refuses web requests unless `FETCH_MAIL_WEB_ENABLED=1` is set.
